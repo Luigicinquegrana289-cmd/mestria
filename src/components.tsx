@@ -144,12 +144,11 @@ export function CategoryIcon({ name, size = 23 }: { name: string; size?: number 
   return <Icon aria-hidden="true" size={size} strokeWidth={1.7} />;
 }
 
-export function CategoryCard({ name, icon, count }: { name: string; icon: string; count?: string }) {
+export function CategoryCard({ name, icon }: { name: string; icon: string }) {
   return (
     <Link aria-label={`Cerca ${name.toLowerCase()}`} className="category-card" to={`/risultati?q=${encodeURIComponent(name)}`}>
       <span className="category-icon"><CategoryIcon name={icon} /></span>
       <span className="category-name">{name}</span>
-      {count && <span className="category-count">{count}</span>}
       <ArrowUpRight aria-hidden="true" className="category-arrow" size={16} />
     </Link>
   );
@@ -204,7 +203,7 @@ export function DashboardSidebar({ active, role }: { active: string; role: "clie
   return (
     <aside className="dashboard-sidebar">
       <span className="dashboard-menu-label">MENU</span>
-      {links.map(({ label, icon: Icon, href }) => <Link className={`sidebar-link ${active === label ? "sidebar-link-active" : ""}`} key={label} to={href}><Icon size={18} /> {label}{label === "Da approvare" && role === "admin" && <span className="sidebar-count">3</span>}</Link>)}
+      {links.map(({ label, icon: Icon, href }) => <Link className={`sidebar-link ${active === label ? "sidebar-link-active" : ""}`} key={label} to={href}><Icon size={18} /> {label}</Link>)}
       <div className="sidebar-help"><CircleHelp size={18} /><span>Hai bisogno di aiuto?</span><a href="mailto:ciao@mestria.it">Contatta l'assistenza</a></div>
       <Link className="sidebar-return" to="/"><ArrowLeft size={16} /> Torna al sito</Link>
     </aside>
