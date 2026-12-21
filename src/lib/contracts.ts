@@ -38,7 +38,7 @@ export interface PortfolioStorage {
   upload(profileId: string, images: File[]): Promise<string[]>;
 }
 
-export type MestriaServices = {
+export type CinquexiaServices = {
   auth: AuthGateway;
   professionals: ProfessionalRepository;
   portfolio: PortfolioStorage;

@@ -4,12 +4,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        navy: "#17243a",
-        gold: "#c89d62",
-        cream: "#f8f6f1",
+        navy: "#090909",
+        gold: "#D5B46A",
+        cream: "#F5F3EE",
       },
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["Source Sans 3", "ui-sans-serif", "system-ui", "sans-serif"],
       },
     },
   },

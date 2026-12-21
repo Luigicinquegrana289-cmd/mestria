@@ -1,8 +1,8 @@
-# MESTRIA
+# CINQUEXIA ARTIGIANI
 
 **Il talento giusto. Il lavoro fatto bene.**
 
-MESTRIA è un MVP frontend mobile-first per un marketplace italiano che mette in contatto diretto clienti e artigiani. L'interfaccia è in italiano e comprende ricerca, schede professionista, registrazione, stato di verifica e aree dashboard dimostrative.
+CINQUEXIA ARTIGIANI è un MVP frontend mobile-first per un marketplace italiano che mette in contatto diretto clienti e artigiani. L'interfaccia è in italiano e comprende ricerca, schede professionista, registrazione, stato di verifica e aree dashboard dimostrative.
 
 ## Avvio in locale
 

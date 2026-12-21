@@ -54,9 +54,9 @@ const iconMap: Record<string, LucideIcon> = {
 
 export function Brand({ light = false }: { light?: boolean }) {
   return (
-    <Link aria-label="MESTRIA, torna alla home" className={`brand ${light ? "brand-light" : ""}`} to="/">
-      <span className="brand-mark">M</span>
-      <span className="brand-word">MESTRIA<span>.</span></span>
+    <Link aria-label="CINQUEXIA ARTIGIANI, torna alla home" className={`brand ${light ? "brand-light" : ""}`} to="/">
+      <span aria-hidden="true" className="brand-mark">C</span>
+      <span className="brand-lockup"><span className="brand-word">CINQUEXIA</span><span className="brand-subtitle">ARTIGIANI</span></span>
     </Link>
   );
 }
@@ -97,11 +97,11 @@ export function Footer() {
         </div>
         <div className="footer-links">
           <div><span className="footer-label">SCOPRI</span><Link to="/risultati">Trova un professionista</Link><a href="/#categorie">Categorie</a><a href="/#come-funziona">Come funziona</a></div>
-          <div><span className="footer-label">PER I PROFESSIONISTI</span><Link to="/registrazione-professionista">Unisciti a MESTRIA</Link><Link to="/professionista/in-attesa">Area professionisti</Link></div>
+          <div><span className="footer-label">PER I PROFESSIONISTI</span><Link to="/registrazione-professionista">Unisciti a CINQUEXIA</Link><Link to="/professionista/in-attesa">Area professionisti</Link></div>
           <div><span className="footer-label">IL PROGETTO</span><a href="mailto:ciao@mestria.it">Contattaci</a><a href="#privacy">Privacy e condizioni</a></div>
         </div>
       </div>
-      <div className="container footer-bottom"><span>© 2026 MESTRIA. Fatto con cura, in Italia.</span><span>Un marketplace indipendente, senza commissioni.</span></div>
+      <div className="container footer-bottom"><span>© 2026 CINQUEXIA ARTIGIANI. Fatto con cura, in Italia.</span><span>Un marketplace indipendente, senza commissioni.</span></div>
     </footer>
   );
 }
