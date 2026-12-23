@@ -49,10 +49,15 @@ update public.profiles set full_name = 'Cliente' where id = auth.uid();
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1', 'authenticated');
 insert into public.professionals (owner_id, slug, business_name, city, status, approved_at, rating_avg)
 values (auth.uid(), 'pro-uno', 'Pro Uno', 'Roma', 'approved', now(), 5);
-select pg_temp.expect_count($$select 1 from public.professionals where status = 'pending' and rating_avg = 0 and approved_at is null$$, 1, 'insert forzato a pending e campi riservati azzerati');
-select pg_temp.expect_fail($$update public.professionals set status = 'approved' where owner_id = auth.uid()$$, 'auto-approvazione');
-select pg_temp.expect_fail($$update public.professionals set approved_at = now() where owner_id = auth.uid()$$, 'modifica approved_at');
-select pg_temp.expect_fail($$update public.professionals set rating_avg = 5 where owner_id = auth.uid()$$, 'modifica rating (no grant)');
+select pg_temp.expect_count($$select 1 from public.my_professional() where status = 'pending' and rating_avg = 0 and approved_at is null and approved_by is null$$, 1, 'insert forzato a pending e campi riservati azzerati');
+select pg_temp.expect_fail($$update public.professionals set status = 'approved' where slug = 'pro-uno'$$, 'auto-approvazione (grant colonna revocato)');
+select pg_temp.expect_fail($$update public.professionals set approved_at = now() where slug = 'pro-uno'$$, 'modifica approved_at');
+select pg_temp.expect_fail($$update public.professionals set approved_by = auth.uid() where slug = 'pro-uno'$$, 'modifica approved_by');
+select pg_temp.expect_fail($$update public.professionals set rejection_reason = 'x' where slug = 'pro-uno'$$, 'modifica rejection_reason');
+select pg_temp.expect_fail($$update public.professionals set rating_avg = 5 where slug = 'pro-uno'$$, 'modifica rating (no grant)');
+select pg_temp.expect_fail($$update public.professionals set owner_id = gen_random_uuid() where slug = 'pro-uno'$$, 'modifica owner_id');
+select pg_temp.expect_fail($$select public.resubmit_professional()$$, 'resubmit senza profilo rifiutato');
+update public.professionals set description = 'Descrizione aggiornata' where slug = 'pro-uno';
 select pg_temp.expect_fail($$select public.admin_approve_professional(id) from public.professionals$$, 'RPC approvazione da non admin');
 select pg_temp.expect_fail($$delete from public.professionals$$, 'delete professionista');
 insert into public.professional_private (professional_id, vat_number) select id, 'IT12345678901' from public.professionals;
@@ -92,7 +97,7 @@ select pg_temp.expect_fail($$select public.admin_reject_professional(id, '  ') f
 select public.admin_approve_professional(id) from public.professionals where slug = 'pro-uno';
 select public.admin_reject_professional(id, 'Documenti mancanti') from public.professionals where slug = 'pro-due';
 select pg_temp.expect_count($$select 1 from public.subscriptions where trial_ends_at - trial_started_at = interval '30 days' and price_cents = 5000 and currency = 'EUR' and status = 'trialing'$$, 1, 'prova 30 giorni + 50 EUR dopo approvazione');
-select pg_temp.expect_count($$select 1 from public.subscriptions s join public.professionals p on p.id = s.professional_id where s.trial_started_at = p.approved_at and p.slug = 'pro-uno'$$, 1, 'prova parte da approved_at');
+select pg_temp.expect_count($$select 1 from public.subscriptions s join public.admin_list_professionals() p on p.id = s.professional_id where s.trial_started_at = p.approved_at and p.slug = 'pro-uno'$$, 1, 'prova parte da approved_at');
 select pg_temp.expect_count($$select 1 from public.admin_audit_log where action in ('professional_status_approved','professional_status_rejected')$$, 2, 'audit approvazione/rifiuto');
 select pg_temp.expect_fail($$update public.admin_audit_log set action = 'x'$$, 'update audit');
 select pg_temp.expect_fail($$delete from public.admin_audit_log$$, 'delete audit');
@@ -106,16 +111,17 @@ select pg_temp.expect_count($$select 1 from public.professionals where slug = 'p
 select pg_temp.expect_count($$select 1 from public.service_areas$$, 1, 'anon vede aree di approvato');
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2', 'authenticated');
-select pg_temp.expect_count($$select 1 from public.professionals where slug = 'pro-due' and rejection_reason is not null$$, 1, 'owner vede proprio rifiuto');
-select pg_temp.expect_fail($$update public.professionals set status = 'approved' where owner_id = auth.uid()$$, 'rejected -> approved da owner');
-update public.professionals set status = 'pending' where owner_id = auth.uid();
+select pg_temp.expect_count($$select 1 from public.my_professional() where rejection_reason is not null$$, 1, 'owner vede proprio rifiuto via my_professional');
+select pg_temp.expect_fail($$update public.professionals set status = 'approved' where slug = 'pro-due'$$, 'rejected -> approved da owner');
+select pg_temp.expect_fail($$update public.professionals set status = 'pending' where slug = 'pro-due'$$, 'update diretto status anche rejected -> pending');
+select public.resubmit_professional();
 select pg_temp.expect_count($$select 1 from public.professionals where status = 'pending' and slug = 'pro-due'$$, 1, 'owner ripresenta profilo rifiutato');
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1', 'authenticated');
 select pg_temp.expect_count($$select 1 from public.subscriptions$$, 1, 'owner vede propria subscription');
 select pg_temp.expect_count($$select 1 from public.professional_private$$, 1, 'owner vede dati privati');
 select pg_temp.expect_fail($$update public.subscriptions set trial_ends_at = now() + interval '10 years'$$, 'owner modifica subscription');
-select pg_temp.expect_fail($$insert into public.reviews (professional_id, author_id, rating) select id, auth.uid(), 5 from public.professionals where owner_id = auth.uid()$$, 'auto-recensione');
+select pg_temp.expect_fail($$insert into public.reviews (professional_id, author_id, rating) select id, auth.uid(), 5 from public.professionals where slug = 'pro-uno'$$, 'auto-recensione');
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2', 'authenticated');
 select pg_temp.expect_count($$select 1 from public.subscriptions$$, 0, 'altro utente non vede subscription');
@@ -141,10 +147,17 @@ select pg_temp.expect_count($$select 1 from public.reviews$$, 1, 'cancellazione 
 reset role;
 
 -- Ri-approvazione non riavvia la prova
-select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
-update public.professionals set status = 'rejected' where slug = 'pro-uno';
-update public.professionals set status = 'approved', approved_at = now() + interval '5 days' where slug = 'pro-uno';
-select pg_temp.expect_count($$select 1 from public.subscriptions where professional_id = (select id from public.professionals where slug='pro-uno')$$, 1, 'prova non riavviata');
+select set_config('t.trial0', (select trial_started_at::text from public.subscriptions limit 1), false);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a', 'authenticated');
+select pg_temp.expect_fail($$select public.admin_suspend_professional(id, '') from public.professionals where slug = 'pro-uno'$$, 'sospensione senza motivo');
+select public.admin_suspend_professional(id, 'Segnalazione') from public.professionals where slug = 'pro-uno';
+select public.admin_approve_professional(id) from public.professionals where slug = 'pro-uno';
+select pg_temp.expect_count($$select 1 from public.subscriptions where trial_started_at::text = current_setting('t.trial0')$$, 1, 'prova non riavviata dopo riapprovazione');
+select pg_temp.expect_count($$select 1 from public.admin_list_professionals('approved')$$, 1, 'admin_list_professionals');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1', 'authenticated');
+select pg_temp.expect_fail($$select * from public.admin_list_professionals()$$, 'admin_list_professionals da non admin');
+select pg_temp.expect_fail($$select public.admin_suspend_professional(id, 'x') from public.professionals$$, 'sospensione da non admin');
+reset role;
 
 -- RLS attiva ovunque
 select pg_temp.expect_count($$select 1 from pg_tables where schemaname = 'public' and not rowsecurity$$, 0, 'tutte le tabelle public hanno RLS');
