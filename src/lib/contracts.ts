@@ -1,6 +1,6 @@
 import type { Professional } from "../data";
 
-export type ProfessionalStatus = "pending" | "published" | "rejected";
+export type ProfessionalStatus = "pending" | "approved" | "rejected";
 
 export type ProfessionalDraft = {
   businessName: string;
