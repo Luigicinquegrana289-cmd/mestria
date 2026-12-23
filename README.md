@@ -20,7 +20,14 @@ npm run build
 npm run preview
 ```
 
-Copia `.env.example` in `.env` solo quando vorrai configurare servizi reali. I campi sono placeholder: in questa versione non sono collegati a servizi esterni e non servono per avviare il progetto.
+Copia `.env.example` in `.env` e inserisci i valori del progetto Supabase per configurare il client locale:
+
+```env
+VITE_SUPABASE_URL=<Project URL>
+VITE_SUPABASE_PUBLISHABLE_KEY=<Publishable key>
+```
+
+Puoi copiare entrambi i valori dalla schermata di connessione Supabase per React + Vite. `.env` è ignorato da Git. Nel frontend usa esclusivamente la publishable key: non inserire chiavi segrete o `service_role`. L'app continua a usare i dati dimostrativi; questa configurazione non crea tabelle, non modifica dati e non esegue migrazioni.
 
 ## Flussi inclusi
 
@@ -36,6 +43,6 @@ Copia `.env.example` in `.env` solo quando vorrai configurare servizi reali. I c
 
 Il frontend usa React, TypeScript, Vite, Tailwind CSS e React Router. I contratti in `src/lib/contracts.ts` definiscono i confini per autenticazione, repository dei professionisti e storage portfolio, pronti per un adapter Supabase senza collegamenti o credenziali reali. Dati di esempio e schermate sono locali al client. Le illustrazioni di esempio sono file SVG inclusi nel progetto. I moduli di accesso/registrazione non creano account; l'invio del profilo non lo salva né attiva una vera revisione; dashboard e recensioni mostrano contenuti dimostrativi.
 
-Per andare in produzione occorrerà realizzare e configurare un backend: Supabase Auth, database e Storage con policy RLS, verifica amministrativa lato server e notifiche. Le variabili `VITE_SUPABASE_*` sono segnaposto per la futura configurazione client; non inserire mai chiavi private o `service_role` nel frontend. Stripe non è implementato: l'abbonamento e il periodo di prova sono solo comunicati nell'interfaccia. L'integrazione futura dovrà passare da endpoint server sicuri e webhook verificati; non esporre chiavi segrete o creare pagamenti dal browser.
+Per andare in produzione occorrerà realizzare e configurare un backend: Supabase Auth, database e Storage con policy RLS, verifica amministrativa lato server e notifiche. Il client Supabase è configurabile tramite `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`; non inserire mai chiavi private o `service_role` nel frontend. Stripe non è implementato: l'abbonamento e il periodo di prova sono solo comunicati nell'interfaccia. L'integrazione futura dovrà passare da endpoint server sicuri e webhook verificati; non esporre chiavi segrete o creare pagamenti dal browser.
 
 Prima del lancio, sostituire i dati e le immagini dimostrative, definire privacy/termini e verificare contatti, prezzi e flussi operativi.
