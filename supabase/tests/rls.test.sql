@@ -82,7 +82,7 @@ select pg_temp.expect_count($$select 1 from public.service_areas$$, 0, 'anon non
 select pg_temp.expect_fail($$select 1 from public.professional_private$$, 'anon professional_private');
 select pg_temp.expect_fail($$select 1 from public.subscriptions$$, 'anon subscriptions');
 select pg_temp.expect_fail($$select 1 from public.admin_audit_log$$, 'anon audit log');
-select pg_temp.expect_count($$select 1 from public.categories$$, 8, 'anon legge categorie');
+select pg_temp.expect_count($$select 1 from public.categories$$, 12, 'anon legge categorie');
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1', 'authenticated');
 select pg_temp.expect_count($$select 1 from public.professionals$$, 0, 'customer non vede pending');
