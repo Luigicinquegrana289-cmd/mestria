@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AuthFlowError, toAuthFlowError } from "./errors";
-import { createAuthService, isUserRole, slugify } from "./service";
+import { createAuthService, isUserRole, resolveRedirectBase, slugify } from "./service";
 import { parseProfessionalDraft, validateEmail, validatePassword } from "./validation";
 import { isForbiddenClientKey } from "../supabase";
 import { createFakeClient, type FakeAccount } from "../../test/fakeSupabase";
@@ -167,5 +167,14 @@ describe("servizio di autenticazione", () => {
     }
     expect(document.cookie).not.toContain("12345678901");
     expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+  });
+});
+
+describe("resolveRedirectBase", () => {
+  it("usa VITE_SITE_URL normalizzato e ignora valori non validi", () => {
+    expect(resolveRedirectBase("https://mestria-gray.vercel.app/", "http://localhost:3000")).toBe("https://mestria-gray.vercel.app");
+    expect(resolveRedirectBase("javascript:alert(1)", "https://x.app")).toBe("https://x.app");
+    expect(resolveRedirectBase("", "https://x.app")).toBe("https://x.app");
+    expect(resolveRedirectBase(undefined, "https://x.app")).toBe("https://x.app");
   });
 });
