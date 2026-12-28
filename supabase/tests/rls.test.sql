@@ -57,7 +57,7 @@ select pg_temp.expect_fail($$update public.professionals set rejection_reason = 
 select pg_temp.expect_fail($$update public.professionals set rating_avg = 5 where slug = 'pro-uno'$$, 'modifica rating (no grant)');
 select pg_temp.expect_fail($$update public.professionals set owner_id = gen_random_uuid() where slug = 'pro-uno'$$, 'modifica owner_id');
 select pg_temp.expect_fail($$select public.resubmit_professional()$$, 'resubmit senza profilo rifiutato');
-update public.professionals set description = 'Descrizione aggiornata' where slug = 'pro-uno';
+update public.professionals set description = 'Descrizione aggiornata', phone = '+39 333 1234567' where slug = 'pro-uno';
 select pg_temp.expect_fail($$select public.admin_approve_professional(id) from public.professionals$$, 'RPC approvazione da non admin');
 select pg_temp.expect_fail($$delete from public.professionals$$, 'delete professionista');
 insert into public.professional_private (professional_id, vat_number) select id, 'IT12345678901' from public.professionals;

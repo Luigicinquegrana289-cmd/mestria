@@ -61,7 +61,7 @@ begin
     and not (
       p.proname in ('is_super_admin','owns_professional','is_professional_approved','is_professional_listed')
       or (r.rolname = 'authenticated' and p.proname in ('admin_approve_professional',
-          'admin_reject_professional','admin_suspend_professional','admin_reinstate_professional',
+          'admin_reject_professional','admin_suspend_professional','admin_reinstate_professional','admin_correct_professional_vat',
           'admin_list_professionals','my_professional','resubmit_professional',
           'my_reviews','admin_list_reviews'))
     );

@@ -1,8 +1,7 @@
-import { useState } from "react";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ArrowUpRight,
   BadgeCheck,
   Check,
   ChevronDown,
@@ -18,7 +17,6 @@ import {
   WalletCards,
 } from "lucide-react";
 import {
-  Brand,
   CategoryCard,
   DashboardSidebar,
   FieldLabel,
@@ -32,6 +30,10 @@ import {
   SectionHeading,
 } from "./components";
 import { categories, professionals } from "./data";
+import { AccessPage, CustomerRegistrationPage, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./auth-pages";
+import { RequireRole, useAuth, type DashboardArea } from "./lib/auth/AuthContext";
+import { toAuthFlowError } from "./lib/auth/errors";
+import type { ProfessionalDraft } from "./lib/contracts";
 
 function HomePage() {
   return (
@@ -164,26 +166,22 @@ function ProfilePage() {
 
 function HeartIcon() { return <svg aria-hidden="true" fill="none" height="17" viewBox="0 0 24 24" width="17"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" /></svg>; }
 
-function AccessPage() {
-  const [role, setRole] = useState<"cliente" | "professionista">("cliente");
-  const [notice, setNotice] = useState("");
-  return (
-    <main className="auth-page"><div className="auth-card"><div className="auth-brand"><Brand /></div><span className="eyebrow">ACCESSO</span><h1>Accedi al tuo spazio.</h1><p className="auth-subtitle">Accedi al tuo account per continuare.</p><div className="role-switch"><button className={role === "cliente" ? "role-active" : ""} onClick={() => setRole("cliente")} type="button"><UserRound size={16} /> Sono un cliente</button><button className={role === "professionista" ? "role-active" : ""} onClick={() => setRole("professionista")} type="button"><BriefcaseIcon /> Sono un professionista</button></div><form className="stacked-form" onSubmit={(event) => { event.preventDefault(); setNotice("L'accesso non è attivo: non è configurato alcun servizio di autenticazione."); }}><FieldLabel label="Indirizzo email"><input autoComplete="email" placeholder="La tua email" required type="email" /></FieldLabel><FieldLabel label="Password"><input autoComplete="current-password" placeholder="La tua password" required type="password" /></FieldLabel><div className="auth-form-note"><label><input type="checkbox" /> Ricordami</label><a href="#recupero">Password dimenticata?</a></div><button className="button button-primary auth-submit" type="submit">Accedi <ArrowRight size={17} /></button></form>{notice && <p className="demo-form-notice" role="status">{notice}</p>}<div className="auth-bottom">Non hai ancora un account? <Link to={role === "professionista" ? "/registrazione-professionista" : "/registrazione"}>Registrati <ArrowUpRight size={15} /></Link></div><span className="demo-caption">Autenticazione non configurata</span></div></main>
-  );
-}
-
-function CustomerRegistrationPage() {
-  const [notice, setNotice] = useState("");
-  return <main className="auth-page"><div className="auth-card"><div className="auth-brand"><Brand /></div><span className="eyebrow">REGISTRAZIONE CLIENTE</span><h1>Trova chi sa fare.</h1><p className="auth-subtitle">Crea il tuo account per cercare professionisti.</p><form className="stacked-form" onSubmit={(event) => { event.preventDefault(); setNotice("La registrazione non è attiva: i dati non sono stati salvati."); }}><FieldLabel label="Nome e cognome"><input autoComplete="name" placeholder="Nome e cognome" required /></FieldLabel><FieldLabel label="Indirizzo email"><input autoComplete="email" placeholder="La tua email" required type="email" /></FieldLabel><FieldLabel label="Password"><input autoComplete="new-password" minLength={8} placeholder="Crea una password" required type="password" /></FieldLabel><label className="consent-label"><input required type="checkbox" /> Accetto i <a href="#termini">termini di servizio</a> e l'<a href="#privacy">informativa sulla privacy</a>.</label><button className="button button-primary auth-submit" type="submit">Crea il mio account <ArrowRight size={17} /></button></form>{notice && <p className="demo-form-notice" role="status">{notice}</p>}<div className="auth-bottom">Sei un professionista? <Link to="/registrazione-professionista">Crea il tuo profilo <ArrowUpRight size={15} /></Link></div><span className="demo-caption">Registrazione non attiva · backend non configurato</span></div></main>;
-}
-
 function ProfessionalRegistrationPage() {
   const [step, setStep] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState("");
   const [categoryError, setCategoryError] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const auth = useAuth();
+  const navigate = useNavigate();
+  // I campi dei passi nascosti sono disabilitati e non finiscono in FormData: si raccolgono a ogni passo.
+  const collected = useRef<Record<string, string>>({});
+  function collect(form: HTMLFormElement | null) {
+    if (!form) return;
+    for (const [key, value] of new FormData(form).entries()) if (typeof value === "string") collected.current[key] = value;
+  }
   function toggleCategory(name: string) {
     setSelected((current) => current.includes(name) ? current.filter((item) => item !== name) : [...current, name]);
     setCategoryError(false);
@@ -201,16 +199,40 @@ function ProfessionalRegistrationPage() {
       document.querySelector(".category-selector")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
+    collect(event.currentTarget.form);
     setStep((current) => current + 1);
   }
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (selected.length === 0) {
       setStep(1);
       setCategoryError(true);
       return;
     }
-    setNotice("La registrazione non è attiva: i dati non sono stati inviati né salvati. Nessun profilo verrà pubblicato.");
+    collect(event.currentTarget);
+    const data = collected.current;
+    const draft: ProfessionalDraft = {
+      businessName: (data.businessName ?? "").trim(),
+      fullName: (data.fullName ?? "").trim(),
+      email: (data.email ?? "").trim(),
+      categories: selected,
+      city: (data.city ?? "").trim(),
+      postalCode: (data.postalCode ?? "").trim(),
+      serviceAreas: (data.serviceAreas ?? "").split(",").map((item) => item.trim()).filter(Boolean),
+      description: (data.description ?? "").trim(),
+      website: (data.website ?? "").trim() || undefined,
+    };
+    setBusy(true);
+    setFormError("");
+    try {
+      const result = await auth.service.registerProfessional(draft, data.password ?? "");
+      collected.current = {};
+      navigate(result.needsEmailVerification ? "/verifica-email" : "/dashboard/professionista", { state: { email: draft.email } });
+    } catch (error) {
+      setFormError(toAuthFlowError(error).message);
+    } finally {
+      setBusy(false);
+    }
   }
   function selectFiles(list: FileList | null) {
     const chosen = Array.from(list ?? []);
@@ -227,31 +249,42 @@ function ProfessionalRegistrationPage() {
   }
   return (
     <main className="pro-register-page">    <div className="container pro-register-layout"><aside className="register-aside"><span className="eyebrow">IL TUO MESTIERE, IN BUONE MANI</span><h1>Fai conoscere<br />il tuo <em>saper fare.</em></h1><p>Prepara le informazioni del tuo profilo professionale.</p><div className="register-benefits"><span><Check size={16} /> Mostra le tue competenze</span><span><Check size={16} /> Aggiungi le tue categorie</span><span><Check size={16} /> Indica le aree servite</span><span><Check size={16} /> Invia foto autentiche</span></div><div className="register-aside-note"><ShieldCheck size={17} /><span>Un profilo potrà essere pubblicato solo dopo l'approvazione di un amministratore.</span></div></aside>
-      <div className="register-card"><div className="register-card-head"><span className="eyebrow">UNISCITI A CINQUEXIA</span><h2>Crea il tuo profilo professionale</h2><p>Completa le informazioni del profilo.</p><p className="demo-form-notice" role="note">La registrazione non è attiva: le informazioni inserite non vengono inviate né salvate.</p></div><div className="form-progress"><span className={`progress-step ${step >= 1 ? "progress-active" : ""}`}><b>1</b> La tua attività</span><i /><span className={`progress-step ${step >= 2 ? "progress-active" : ""}`}><b>2</b> Il tuo profilo</span><i /><span className={`progress-step ${step >= 3 ? "progress-active" : ""}`}><b>3</b> I tuoi lavori</span></div>
+      <div className="register-card"><div className="register-card-head"><span className="eyebrow">UNISCITI A CINQUEXIA</span><h2>Crea il tuo profilo professionale</h2><p>Completa le informazioni del profilo.</p><p className="demo-form-notice" role="note">Dopo la registrazione riceverai un'email di verifica. Il caricamento delle foto non è ancora attivo: potrai aggiungerle più avanti.</p></div><div className="form-progress"><span className={`progress-step ${step >= 1 ? "progress-active" : ""}`}><b>1</b> La tua attività</span><i /><span className={`progress-step ${step >= 2 ? "progress-active" : ""}`}><b>2</b> Il tuo profilo</span><i /><span className={`progress-step ${step >= 3 ? "progress-active" : ""}`}><b>3</b> I tuoi lavori</span></div>
         <form className="stacked-form" onSubmit={submit}>
-          <fieldset className={`register-fields register-step-fields ${step === 1 ? "" : "register-step-hidden"}`} data-step="1" disabled={step !== 1}><FieldLabel label="Nome dell'attività"><input autoComplete="organization" placeholder="Nome della tua attività" required /></FieldLabel><div className="form-row"><FieldLabel label="Nome e cognome"><input autoComplete="name" placeholder="Nome e cognome" required /></FieldLabel><FieldLabel label="Partita IVA"><input placeholder="Partita IVA" required /></FieldLabel></div><div className="form-row"><FieldLabel label="Email di lavoro"><input autoComplete="email" placeholder="Email di lavoro" required type="email" /></FieldLabel><FieldLabel label="Telefono"><input autoComplete="tel" placeholder="Numero di telefono" required type="tel" /></FieldLabel></div><FieldLabel label="Scegli le tue categorie" hint="Puoi selezionarne più di una."><div className="category-selector">{categories.map((item) => <button aria-pressed={selected.includes(item.name)} className={`category-option ${selected.includes(item.name) ? "category-option-selected" : ""}`} key={item.name} onClick={() => toggleCategory(item.name)} type="button">{selected.includes(item.name) ? <Check size={14} /> : <span className="category-option-empty" />}{item.name}</button>)}</div>{categoryError && <span className="field-error" role="alert">Seleziona almeno una categoria.</span>}</FieldLabel></fieldset>
-          <fieldset className={`register-fields register-step-fields ${step === 2 ? "" : "register-step-hidden"}`} data-step="2" disabled={step !== 2}><div className="form-row"><FieldLabel label="Città"><input autoComplete="address-level2" placeholder="Città" required /></FieldLabel><FieldLabel label="CAP"><input autoComplete="postal-code" inputMode="numeric" placeholder="CAP" required /></FieldLabel></div><FieldLabel label="Zone e comuni serviti" hint="Separa le località con una virgola."><input placeholder="Zone e comuni serviti" required /></FieldLabel><FieldLabel label="Parlaci della tua attività" hint="Racconta ai clienti cosa fai e cosa ti distingue."><textarea maxLength={700} placeholder="Descrivi la tua attività e i servizi offerti." required rows={5} /></FieldLabel><FieldLabel label="Sito web (facoltativo)"><input placeholder="Sito web" type="url" /></FieldLabel></fieldset>
+          <fieldset className={`register-fields register-step-fields ${step === 1 ? "" : "register-step-hidden"}`} data-step="1" disabled={step !== 1}><FieldLabel label="Nome dell'attività"><input name="businessName" autoComplete="organization" placeholder="Nome della tua attività" required /></FieldLabel><div className="form-row"><FieldLabel label="Nome e cognome"><input name="fullName" autoComplete="name" placeholder="Nome e cognome" required /></FieldLabel><FieldLabel label="Email di lavoro"><input name="email" autoComplete="email" placeholder="Email di lavoro" required type="email" /></FieldLabel></div><FieldLabel hint="Almeno 8 caratteri, con lettere e numeri." label="Password"><input autoComplete="new-password" minLength={8} name="password" placeholder="Crea una password" required type="password" /></FieldLabel><FieldLabel label="Scegli le tue categorie" hint="Puoi selezionarne più di una."><div className="category-selector">{categories.map((item) => <button aria-pressed={selected.includes(item.name)} className={`category-option ${selected.includes(item.name) ? "category-option-selected" : ""}`} key={item.name} onClick={() => toggleCategory(item.name)} type="button">{selected.includes(item.name) ? <Check size={14} /> : <span className="category-option-empty" />}{item.name}</button>)}</div>{categoryError && <span className="field-error" role="alert">Seleziona almeno una categoria.</span>}</FieldLabel></fieldset>
+          <fieldset className={`register-fields register-step-fields ${step === 2 ? "" : "register-step-hidden"}`} data-step="2" disabled={step !== 2}><div className="form-row"><FieldLabel label="Città"><input name="city" autoComplete="address-level2" placeholder="Città" required /></FieldLabel><FieldLabel label="CAP"><input name="postalCode" autoComplete="postal-code" inputMode="numeric" placeholder="CAP" required /></FieldLabel></div><FieldLabel label="Zone e comuni serviti" hint="Separa le località con una virgola."><input name="serviceAreas" placeholder="Zone e comuni serviti" required /></FieldLabel><FieldLabel label="Parlaci della tua attività" hint="Racconta ai clienti cosa fai e cosa ti distingue."><textarea name="description" maxLength={700} placeholder="Descrivi la tua attività e i servizi offerti." required rows={5} /></FieldLabel><FieldLabel label="Sito web (facoltativo)"><input name="website" placeholder="Sito web" type="url" /></FieldLabel></fieldset>
           <fieldset className={`register-fields register-step-fields ${step === 3 ? "" : "register-step-hidden"}`} data-step="3" disabled={step !== 3}><FieldLabel label="Le foto dei tuoi lavori"><FilePicker files={files} onFiles={selectFiles} /></FieldLabel>{fileError && <span className="field-error" role="alert">{fileError}</span>}<div className="upload-hint"><Sparkles size={17} /><span><strong>Un consiglio:</strong> carica solo foto autentiche dei tuoi lavori.</span></div><label className="consent-label"><input required type="checkbox" /> Confermo che i dati forniti sono corretti e accetto i <a href="#termini">termini per professionisti</a>.</label><div className="approval-notice"><Clock3 size={18} /><span><strong>Un profilo potrà essere pubblicato solo dopo l'approvazione di un amministratore.</strong></span></div></fieldset>
-          <div className="register-actions">{step > 1 && <button className="button button-outline" onClick={() => setStep((current) => current - 1)} type="button">Indietro</button>}{step < 3 ? <button className="button button-primary" onClick={continueStep} type="button">Continua <ArrowRight size={16} /></button> : <button className="button button-primary" type="submit">Completa profilo <ArrowRight size={16} /></button>}</div>
-        </form>{notice && <p className="demo-form-notice" role="status">{notice}</p>}
+          <div className="register-actions">{step > 1 && <button className="button button-outline" onClick={() => setStep((current) => current - 1)} type="button">Indietro</button>}{step < 3 ? <button className="button button-primary" onClick={continueStep} type="button">Continua <ArrowRight size={16} /></button> : <button className="button button-primary" disabled={busy || !auth.configured} type="submit">{busy ? "Invio in corso…" : <>Completa profilo <ArrowRight size={16} /></>}</button>}</div>
+        </form>{formError && <p className="form-error" role="alert">{formError}</p>}{!auth.configured && <p className="demo-form-notice" role="note">Servizio di autenticazione non configurato in questo ambiente.</p>}
       </div>
     </div></main>
   );
 }
 
+const statusCopy: Record<string, { title: string; body: string }> = {
+  pending: { title: "Profilo in attesa di verifica", body: "Un amministratore sta verificando il tuo profilo. Sarà pubblicato solo dopo l'approvazione." },
+  approved: { title: "Profilo approvato", body: "Il tuo profilo è stato approvato." },
+  rejected: { title: "Profilo non approvato", body: "Il profilo non è stato approvato. Correggi le informazioni e ripresentalo." },
+  suspended: { title: "Profilo sospeso", body: "Il profilo è stato sospeso da un amministratore. Contatta l'assistenza per maggiori informazioni." },
+};
+
 function PendingPage() {
-  return <main className="pending-page"><div className="pending-card"><span className="eyebrow">AREA PROFESSIONISTI</span><h1>Nessun profilo in attesa di verifica</h1><p>Non è stato inviato alcun profilo. La registrazione e la verifica non sono ancora attive.</p><Link className="button button-primary pending-button" to="/registrazione-professionista">Vai alla registrazione <ArrowRight size={17} /></Link><Link className="pending-back" to="/">Torna alla home</Link></div></main>;
+  const { professional, onboardingError, retry } = useAuth();
+  const copy = professional ? statusCopy[professional.status] : null;
+  return <main className="pending-page"><div className="pending-card"><span className="eyebrow">AREA PROFESSIONISTI</span><h1>{copy?.title ?? "Profilo in preparazione"}</h1><p>{copy?.body ?? "Stiamo completando la creazione del tuo profilo professionale."}</p>{professional?.rejectionReason && <p className="form-error" role="note">{professional.rejectionReason}</p>}{onboardingError && <p className="form-error" role="alert">{onboardingError}</p>}{onboardingError && <button className="button button-outline pending-button" onClick={retry} type="button">Riprova</button>}<Link className="button button-primary pending-button" to="/dashboard/professionista">Vai alla tua area <ArrowRight size={17} /></Link><Link className="pending-back" to="/">Torna alla home</Link></div></main>;
 }
 
-function DashboardPage() {
-  const location = useLocation();
-  const pathParts = location.pathname.split("/");
-  const requestedRole = pathParts[pathParts.length - 1];
-  const role = requestedRole === "admin" || requestedRole === "cliente" ? requestedRole : "professionista";
+function DashboardPage({ role }: { role: DashboardArea }) {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = role === "admin";
   const isCustomer = role === "cliente";
   const title = isAdmin ? "Amministrazione" : isCustomer ? "Area cliente" : "Area professionisti";
-  return <main className="dashboard-page"><div className="container dashboard-layout"><DashboardSidebar active="Panoramica" role={role} /><section className="dashboard-content"><div className="dashboard-top"><div><span className="eyebrow">{isAdmin ? "AREA AMMINISTRAZIONE" : isCustomer ? "AREA CLIENTE" : "AREA PROFESSIONISTI"}</span><h1>{title}</h1><p>Questa area non è collegata a un account.</p></div></div>
+  async function logout() {
+    await signOut();
+    navigate("/", { replace: true });
+  }
+  return <main className="dashboard-page"><div className="container dashboard-layout"><DashboardSidebar active="Panoramica" role={role} /><section className="dashboard-content"><div className="dashboard-top"><div><span className="eyebrow">{isAdmin ? "AREA AMMINISTRAZIONE" : isCustomer ? "AREA CLIENTE" : "AREA PROFESSIONISTI"}</span><h1>{title}</h1><p>Accesso effettuato come {user?.email}.</p></div><button className="button button-outline" onClick={() => void logout()} type="button">Esci</button></div>
       {isAdmin ? <AdminDashboard /> : isCustomer ? <CustomerDashboard /> : <ProfessionalDashboard />}
     </section></div></main>;
 }
@@ -260,19 +293,49 @@ function AdminDashboard() {
   return <div className="dashboard-panel"><div className="panel-heading"><div><h2>Profili da verificare</h2><p>I profili possono essere pubblicati solo dopo l'approvazione.</p></div></div><div className="empty-results"><p>Non ci sono profili da verificare.</p></div><div className="demo-dashboard-note"><ShieldCheck size={17} /><span>La registrazione e la revisione amministrativa non sono collegate a un backend.</span></div></div>;
 }
 
+function PrivateDetailsForm({ professionalId }: { professionalId: string }) {
+  const { service } = useAuth();
+  const [needed, setNeeded] = useState(false);
+  const [vat, setVat] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    service.needsPrivateDetails(professionalId).then((value) => active && setNeeded(value), () => undefined);
+    return () => { active = false; };
+  }, [service, professionalId]);
+  if (!needed) return null;
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await service.savePrivateDetails(professionalId, { vatNumber: vat, phone });
+      setNeeded(false);
+    } catch (caught) {
+      setError(toAuthFlowError(caught).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <form className="auth-form" onSubmit={submit}><p>Completa i dati riservati: la partita IVA non è mai pubblica e non viene salvata nei dati dell'account né nel browser.</p><label>Partita IVA<input autoComplete="off" inputMode="numeric" onChange={(e) => setVat(e.target.value)} required value={vat} /></label><label>Telefono<input autoComplete="tel" onChange={(e) => setPhone(e.target.value)} required type="tel" value={phone} /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary" disabled={busy} type="submit">Salva i dati riservati</button></form>;
+}
+
 function ProfessionalDashboard() {
-  return <div className="dashboard-panel"><div className="panel-heading"><div><h2>Il tuo profilo</h2><p>Il profilo e le relative statistiche saranno disponibili dopo l'attivazione del servizio.</p></div></div><div className="empty-results"><p>Nessun profilo professionale registrato in questo spazio.</p><Link className="button button-outline" to="/registrazione-professionista">Crea un profilo</Link></div></div>;
+  const { professional, onboardingError, retry } = useAuth();
+  const copy = professional ? statusCopy[professional.status] : null;
+  return <div className="dashboard-panel"><div className="panel-heading"><div><h2>{copy?.title ?? "Il tuo profilo"}</h2><p>{copy?.body ?? "Il profilo professionale non è ancora stato creato."}</p></div></div>{professional?.rejectionReason && <p className="form-error" role="note">{professional.rejectionReason}</p>}{professional && <PrivateDetailsForm professionalId={professional.id} />}{onboardingError && <><p className="form-error" role="alert">{onboardingError}</p><button className="button button-outline" onClick={retry} type="button">Riprova a completare il profilo</button></>}</div>;
 }
 
 function CustomerDashboard() {
   return <div className="dashboard-panel"><div className="panel-heading"><div><h2>Professionisti salvati</h2><p>Qui compariranno i profili che salvi.</p></div></div><div className="empty-results"><p>Non hai ancora salvato professionisti.</p><Link className="button button-outline" to="/risultati">Cerca un professionista</Link></div></div>;
 }
-function BriefcaseIcon() { return <svg aria-hidden="true" fill="none" height="18" viewBox="0 0 24 24" width="18"><rect height="13" rx="2" stroke="currentColor" strokeWidth="1.7" width="18" x="3" y="7" /><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18m-12 0v2h6v-2" stroke="currentColor" strokeWidth="1.7" /></svg>; }
 
 function NotFound() { return <main className="not-found"><span className="eyebrow">404 · PAGINA NON TROVATA</span><h1>Qui non c'è ancora<br />nessun mestiere.</h1><p>Ma possiamo aiutarti a trovare quello che cerchi.</p><Link className="button button-primary" to="/">Torna alla home <ArrowRight size={16} /></Link></main>; }
 
 export default function App() {
   const location = useLocation();
   const isDashboard = location.pathname.startsWith("/dashboard/");
-  return <><Header /><Routes><Route element={<HomePage />} path="/" /><Route element={<SearchPage />} path="/risultati" /><Route element={<ProfilePage />} path="/professionista/:slug" /><Route element={<AccessPage />} path="/accesso" /><Route element={<CustomerRegistrationPage />} path="/registrazione" /><Route element={<ProfessionalRegistrationPage />} path="/registrazione-professionista" /><Route element={<PendingPage />} path="/professionista/in-attesa" /><Route element={<DashboardPage />} path="/dashboard/:role" /><Route element={<NotFound />} path="*" /></Routes>{!isDashboard && <Footer />}</>;
+  return <><Header /><Routes><Route element={<HomePage />} path="/" /><Route element={<SearchPage />} path="/risultati" /><Route element={<ProfilePage />} path="/professionista/:slug" /><Route element={<AccessPage />} path="/accesso" /><Route element={<CustomerRegistrationPage />} path="/registrazione" /><Route element={<ProfessionalRegistrationPage />} path="/registrazione-professionista" /><Route element={<VerifyEmailPage />} path="/verifica-email" /><Route element={<ForgotPasswordPage />} path="/password-dimenticata" /><Route element={<ResetPasswordPage />} path="/reimposta-password" /><Route element={<RequireRole area="professionista"><PendingPage /></RequireRole>} path="/professionista/in-attesa" /><Route element={<RequireRole area="cliente"><DashboardPage role="cliente" /></RequireRole>} path="/dashboard/cliente" /><Route element={<RequireRole area="professionista"><DashboardPage role="professionista" /></RequireRole>} path="/dashboard/professionista" /><Route element={<RequireRole area="admin"><DashboardPage role="admin" /></RequireRole>} path="/dashboard/admin" /><Route element={<Navigate replace to="/accesso" />} path="/dashboard/*" /><Route element={<NotFound />} path="*" /></Routes>{!isDashboard && <Footer />}</>;
 }

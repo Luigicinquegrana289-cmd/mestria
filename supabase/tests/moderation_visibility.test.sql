@@ -141,6 +141,9 @@ insert into public.service_areas (professional_id, city) select id, 'Milano' fro
 insert into public.professional_categories select p.id, c.id from public.professionals p, public.categories c where p.slug = 'mv-due' and c.slug = 'fabbro';
 insert into public.professional_images (professional_id, storage_path, alt_text) select id, 'mv-due/a.jpg', 'foto' from public.professionals where slug = 'mv-due';
 reset role;
+-- Dal 12: l'approvazione richiede telefono e P.IVA (il telefono iniziale differisce da quello usato nei test di ri-moderazione).
+update public.professionals set phone = '+39 010 0000000' where slug in ('mv-uno', 'mv-due');
+insert into public.professional_private (professional_id, vat_number) select id, 'IT12345678901' from public.professionals where slug in ('mv-uno', 'mv-due');
 select set_config('t.mv1', (select id::text from public.professionals where slug = 'mv-uno'), false);
 select set_config('t.mv2', (select id::text from public.professionals where slug = 'mv-due'), false);
 
@@ -357,7 +360,8 @@ reset role;
 update public.professionals set status = 'pending', approved_at = null, approved_by = null where slug = 'mv-ins';
 update public.professionals set status = 'approved', approved_at = now() where slug = 'mv-ins';
 select pg_temp.expect_count($$select 1 from public.subscriptions s join public.professionals p on p.id = s.professional_id where p.slug = 'mv-ins'$$, 0, 'UPDATE diretta senza approved_by: nessuna prova');
-update public.professionals set status = 'pending', approved_at = null, approved_by = null where slug = 'mv-tre';
+update public.professionals set status = 'pending', approved_at = null, approved_by = null, phone = '+39 011 0000000' where slug = 'mv-tre';
+insert into public.professional_private (professional_id, vat_number) select id, 'IT12345678901' from public.professionals where slug = 'mv-tre';
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a', 'authenticated');
 select public.admin_approve_professional(id) from public.professionals where slug = 'mv-tre';
 reset role;

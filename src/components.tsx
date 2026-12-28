@@ -36,6 +36,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "./lib/auth/AuthContext";
 
 const iconMap: Record<string, LucideIcon> = {
   droplet: Droplet,
@@ -63,6 +64,14 @@ export function Brand({ light = false }: { light?: boolean }) {
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user, emailVerified, homePath, signOut } = useAuth();
+  const navigate = useNavigate();
+  const signedIn = Boolean(user && emailVerified && homePath);
+  async function logout() {
+    setMenuOpen(false);
+    await signOut();
+    navigate("/", { replace: true });
+  }
   return (
     <header className="site-header">
       <div className="container header-inner">
@@ -80,7 +89,14 @@ export function Header() {
           <Link onClick={() => setMenuOpen(false)} to="/risultati">Trova un professionista</Link>
           <a href="/#come-funziona" onClick={() => setMenuOpen(false)}>Come funziona</a>
           <Link className="nav-join" onClick={() => setMenuOpen(false)} to="/registrazione-professionista">Sei un professionista?</Link>
-          <Link className="nav-login" onClick={() => setMenuOpen(false)} to="/accesso">Accedi <ArrowUpRight size={15} /></Link>
+          {signedIn ? (
+            <>
+              <Link onClick={() => setMenuOpen(false)} to={homePath as string}>La mia area</Link>
+              <button className="nav-login nav-logout" onClick={() => void logout()} type="button">Esci</button>
+            </>
+          ) : (
+            <Link className="nav-login" onClick={() => setMenuOpen(false)} to="/accesso">Accedi <ArrowUpRight size={15} /></Link>
+          )}
         </nav>
       </div>
     </header>

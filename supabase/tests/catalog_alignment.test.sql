@@ -64,6 +64,9 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000d2', 'authenticated');
 insert into public.professionals (owner_id, slug, business_name, city)
   values ('00000000-0000-0000-0000-0000000000d2', 'ca-due', 'CA Due', 'Milano');
 reset role;
+-- Dal 12: l'approvazione richiede telefono e P.IVA.
+update public.professionals set phone = '+39 333 1234567' where slug in ('ca-uno', 'ca-due');
+insert into public.professional_private (professional_id, vat_number) select id, 'IT12345678901' from public.professionals where slug in ('ca-uno', 'ca-due');
 update public.professionals set status = 'approved', approved_at = now(), approved_by = '00000000-0000-0000-0000-00000000000a' where slug = 'ca-uno';
 
 -- 2) Default delle nuove colonne ----------------------------------------------------------

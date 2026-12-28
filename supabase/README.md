@@ -29,6 +29,8 @@ Migration in `supabase/migrations/` (da applicare in ordine).
 | `20261227220900_suspension_and_remoderation.sql` | Ri-moderazione delle modifiche sensibili (guard + trigger sulle tabelle figlie), sospensione non aggirabile, RPC `admin_reinstate_professional`; `admin_approve_professional` non revoca piu una sospensione |
 | `20261227221000_listing_visibility.sql` | `is_professional_listed()`: visibilita pubblica solo con prova valida o abbonamento attivo, valutata a ogni query; prova avviata solo da approvazione autentica; consenso esplicito per il rinnovo automatico |
 | `20261227221100_reviews_privacy.sql` | `author_id` delle recensioni non leggibile da `anon`/`authenticated`; RPC `my_reviews()` e `admin_list_reviews()` |
+| `20261227221200_approval_requires_private_data.sql` | Trigger `professionals_require_private_data`: nessun passaggio a `approved` (`admin_approve_professional`, `admin_reinstate_professional`) senza P.IVA valida (`professional_private.vat_number`, 11 cifre con `IT` opzionale) e telefono (`professionals.phone`) non vuoto; errore `23514`. Esenti solo le sessioni DB admin (`role = none`) |
+| `20261227221300_vat_protection_after_approval.sql` | Trigger `professional_private_guard`: la P.IVA di un profilo approvato non è cancellabile né svuotabile; una modifica valida riporta il profilo a `pending` (nuova moderazione) con audit `professional_vat_changed` senza P.IVA; profilo sospeso: nessuna modifica. RPC `admin_correct_professional_vat(id, vat, motivo)` riservata al super_admin (audit senza P.IVA; il motivo non deve contenere la P.IVA). Esenti le sessioni DB admin |
 
 La regione non e duplicata in `professionals`: la fonte unica per citta, CAP, provincia e regione e `service_areas`.
 
@@ -76,10 +78,27 @@ until docker exec "$PG" pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1; do 
 for f in supabase/tests/00_supabase_stub.sql supabase/tests/01_supabase_default_privileges.sql \
          supabase/migrations/*.sql supabase/tests/rls.test.sql supabase/tests/permissions.test.sql \
          supabase/migrations/20261227220600_catalog_alignment.sql supabase/tests/catalog_alignment.test.sql \
-         supabase/tests/moderation_visibility.test.sql; do
+         supabase/tests/moderation_visibility.test.sql supabase/tests/approval_requirements.test.sql supabase/tests/vat_protection.test.sql; do
   docker exec -i "$PG" psql -U postgres -v ON_ERROR_STOP=1 -q -f - < "$f" || break; done
 ```
 
-- `rls.test.sql` lascia i suoi dati nel database temporaneo; `permissions.test.sql`, `catalog_alignment.test.sql` e `moderation_visibility.test.sql` ne dipendono (super-admin) e vanno eseguiti dopo.
-- La migration `catalog_alignment` e riapplicata prima del suo test per verificarne l'idempotenza. Le migration 07-11 non sono idempotenti: non vanno riapplicate.
-- `catalog_alignment.test.sql` e `moderation_visibility.test.sql` girano in una transazione annullata (`rollback`) e usano solo utenti e URL fittizi (`example.test`, `example.com`).
+- `rls.test.sql` lascia i suoi dati nel database temporaneo; `permissions.test.sql`, `catalog_alignment.test.sql`, `moderation_visibility.test.sql`, `approval_requirements.test.sql` e `vat_protection.test.sql` ne dipendono (super-admin) e vanno eseguiti dopo.
+- La migration `catalog_alignment` e riapplicata prima del suo test per verificarne l'idempotenza. Le migration 07-13 non sono idempotenti: non vanno riapplicate.
+- `catalog_alignment.test.sql`, `moderation_visibility.test.sql`, `approval_requirements.test.sql` e `vat_protection.test.sql` girano in una transazione annullata (`rollback`) e usano solo utenti e URL fittizi (`example.test`, `example.com`).
+
+## Autenticazione frontend (Supabase Auth)
+
+Il frontend usa solo la chiave pubblicabile (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local`, mai committato). `src/lib/supabase.ts` rifiuta chiavi `sb_secret_*` e JWT `service_role`; senza variabili il sito resta in modalità demo e le azioni di accesso sono disabilitate.
+
+- **Ruolo**: non viene mai inviato in registrazione. `handle_new_user` crea sempre un profilo `customer`; il frontend legge il ruolo da `profiles` (RLS) e reindirizza: `customer` → `/dashboard/cliente`, `professional` → `/dashboard/professionista`, `super_admin` → `/dashboard/admin`. `RequireRole` blocca le rotte riservate (nessuna sessione → `/accesso`, email non verificata → `/verifica-email`, ruolo diverso → la propria area).
+- **Professionisti e dati personali**: in `user_metadata` (visibile nel JWT e modificabile dall'utente) finiscono solo `full_name` e una bozza non riservata (ragione sociale, categorie, città, CAP, zone, descrizione, sito). P.IVA e telefono non vengono raccolti alla registrazione e non sono mai salvati in `user_metadata`, `localStorage` o `sessionStorage`. Dopo la verifica email e il primo login l'onboarding crea il profilo `pending` (il trigger promuove a `professional`), categorie e zone, imposta `professional_private.contact_email` con l'email di Auth (nessuna duplicazione nei metadati) e svuota la bozza; è riprendibile e idempotente e non sovrascrive la P.IVA già salvata. La dashboard professionista mostra poi il modulo «dati riservati»: P.IVA (validata, 11 cifre) in `professional_private` e telefono in `professionals.phone`, scritti con la sessione autenticata e le policy RLS esistenti, da qualunque dispositivo. Le foto non vengono ancora caricate (manca il bucket Storage). Account creati con versioni precedenti del codice potrebbero avere P.IVA nei metadati: ripulirli prima del lancio.
+- **Super admin**: assegnabile solo manualmente dal database, una tantum; nessun account admin viene creato dal codice.
+- **Test**: `npm test` (Vitest, client Supabase finto, nessuna rete).
+
+### Configurazione manuale richiesta sul progetto Supabase (dashboard)
+
+1. Auth → Providers → Email: abilitare "Confirm email".
+2. Auth → URL Configuration: Site URL del sito; aggiungere alle Redirect URLs `<origine>/accesso` e `<origine>/reimposta-password` (anche per localhost e per l'URL usato nei test su iPhone).
+3. Auth → Password: lunghezza minima 8, richiedere lettere e cifre (come `supabase/config.jsonc`).
+4. Produzione: SMTP personalizzato e verifica dei rate limit delle email.
+5. Template email: usare i link predefiniti (flusso PKCE).

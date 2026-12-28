@@ -768,3 +768,16 @@ body { background: var(--cream); color: #090909; }
   .how-copy h2 { font-size: 39px; }
   .join-decoration { color: #e8e3d8; }
 }
+
+/* Autenticazione: messaggi, stato e adattamento touch */
+.form-error, .form-success { margin: 0; padding: 10px 12px; border-radius: 3px; font-size: 12px; line-height: 1.55; }
+.form-error { border: 1px solid #e3c2bb; background: #fbf1ee; color: #8a3a2e; }
+.form-success { border: 1px solid #d5b46a; background: #f7f3e8; color: #4f4426; }
+.auth-status { text-align: center; }
+.auth-status .button { margin-top: 14px; }
+.verify-icon { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 14px; border: 1px solid var(--gold); border-radius: 50%; color: #92733b; }
+.header-nav button.nav-logout { border: 0; cursor: pointer; font: inherit; font-weight: 700; }
+@media (max-width: 760px) {
+  .form-field input, .form-field textarea, .form-field select { font-size: 16px; }
+  .auth-submit, .button { min-height: 48px; }
+}
