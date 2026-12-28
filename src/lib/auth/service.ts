@@ -43,8 +43,23 @@ export type AuthService = AuthGateway & {
   savePrivateDetails(professionalId: string, details: PrivateProfessionalDetails): Promise<void>;
 };
 
+/** Origine pubblica per i link delle email Auth: VITE_SITE_URL (solo http/https, senza percorso) oppure l'origine del browser. */
+export function resolveRedirectBase(configured: string | undefined, browserOrigin: string): string {
+  const value = configured?.trim();
+  if (value) {
+    try {
+      const url = new URL(value);
+      if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+    } catch {
+      // valore non valido: si usa l'origine del browser
+    }
+  }
+  return browserOrigin;
+}
+
 function redirectBase(): string {
-  return typeof window === "undefined" ? "" : window.location.origin;
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  return resolveRedirectBase(import.meta.env.VITE_SITE_URL, origin);
 }
 
 function fail(error: unknown): never {

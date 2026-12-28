@@ -23,11 +23,12 @@ npm run preview
 Copia `.env.example` in `.env` e inserisci i valori del progetto Supabase per configurare il client locale:
 
 ```env
+VITE_SITE_URL=<URL pubblico dell'app, opzionale>
 VITE_SUPABASE_URL=<Project URL>
 VITE_SUPABASE_PUBLISHABLE_KEY=<Publishable key>
 ```
 
-Puoi copiare entrambi i valori dalla schermata di connessione Supabase per React + Vite. `.env` è ignorato da Git. Nel frontend usa esclusivamente la publishable key: non inserire chiavi segrete o `service_role`. L'app continua a usare i dati dimostrativi; questa configurazione non crea tabelle, non modifica dati e non esegue migrazioni.
+Puoi copiare entrambi i valori dalla schermata di connessione Supabase per React + Vite. `VITE_SITE_URL` (es. `https://mestria-gray.vercel.app`, da impostare anche su Vercel) fissa l'origine usata nei link delle email di conferma e recupero password; se è vuota si usa l'origine del browser. `.env` è ignorato da Git. Nel frontend usa esclusivamente la publishable key: non inserire chiavi segrete o `service_role`. L'app continua a usare i dati dimostrativi; questa configurazione non crea tabelle, non modifica dati e non esegue migrazioni.
 
 ## Flussi inclusi
 
