@@ -59,10 +59,11 @@ begin
   where (p.prosecdef or p.prorettype = 'pg_catalog.trigger'::regtype)
     and has_function_privilege(r.rolname, p.oid, 'execute')
     and not (
-      p.proname in ('is_super_admin','owns_professional','is_professional_approved')
+      p.proname in ('is_super_admin','owns_professional','is_professional_approved','is_professional_listed')
       or (r.rolname = 'authenticated' and p.proname in ('admin_approve_professional',
-          'admin_reject_professional','admin_suspend_professional','admin_list_professionals',
-          'my_professional','resubmit_professional'))
+          'admin_reject_professional','admin_suspend_professional','admin_reinstate_professional',
+          'admin_list_professionals','my_professional','resubmit_professional',
+          'my_reviews','admin_list_reviews'))
     );
   if bad is not null then raise exception 'FALLITO: EXECUTE non previsto: %', bad; end if;
   raise notice 'OK   EXECUTE su funzioni definer/trigger limitato al necessario';

@@ -64,7 +64,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000d2', 'authenticated');
 insert into public.professionals (owner_id, slug, business_name, city)
   values ('00000000-0000-0000-0000-0000000000d2', 'ca-due', 'CA Due', 'Milano');
 reset role;
-update public.professionals set status = 'approved', approved_at = now() where slug = 'ca-uno';
+update public.professionals set status = 'approved', approved_at = now(), approved_by = '00000000-0000-0000-0000-00000000000a' where slug = 'ca-uno';
 
 -- 2) Default delle nuove colonne ----------------------------------------------------------
 select pg_temp.expect_count($$select 1 from public.professionals
@@ -85,6 +85,12 @@ select pg_temp.expect_fail($$update public.professionals set services = array['a
 select pg_temp.expect_rows($$update public.professionals set services = array[repeat('x', 1000)] where slug = 'ca-uno'$$, 1, '1000 caratteri complessivi');
 select pg_temp.expect_fail($$update public.professionals set services = array[repeat('x', 1001)] where slug = 'ca-uno'$$, '1001 caratteri complessivi');
 select pg_temp.expect_rows($$update public.professionals set services = array['Riparazioni', 'Installazioni'] where slug = 'ca-uno'$$, 1, 'servizi validi');
+
+-- Le modifiche sensibili sopra hanno riportato ca-uno a pending (ri-moderazione): lo riapprova il super-admin.
+select pg_temp.expect_count($$select 1 from public.professionals where slug = 'ca-uno' and status = 'pending'$$, 1, 'ca-uno tornato a pending dopo le modifiche');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a', 'authenticated');
+select public.admin_approve_professional((select id from public.professionals where slug = 'ca-uno'));
+reset role;
 
 -- 4b) INSERT con valori non validi (i CHECK valgono anche in inserimento) -------------------
 reset role;
@@ -153,10 +159,11 @@ select pg_temp.expect_fail($$select public.admin_list_professionals()$$, 'client
 
 -- 8b) service_role (backend): eredita i grant di tabella, i CHECK valgono comunque ----------
 select pg_temp.as_user(null, 'service_role');
-select pg_temp.expect_count($$select years_experience, services from public.professionals where slug = 'ca-due'$$, 1, 'service_role legge le colonne nuove anche di un pending');
-select pg_temp.expect_rows($$update public.professionals set services = array['Backend'], years_experience = 10 where slug = 'ca-due'$$, 1, 'service_role aggiorna le colonne nuove');
-select pg_temp.expect_fail($$update public.professionals set years_experience = 81 where slug = 'ca-due'$$, 'service_role years_experience 81 (CHECK)');
-select pg_temp.expect_fail($$update public.professionals set services = array(select 'srv' || g from generate_series(1, 21) g) where slug = 'ca-due'$$, 'service_role 21 servizi (CHECK)');
+select pg_temp.expect_fail($$update public.professionals set services = array['Backend'] where slug = 'ca-due'$$, 'service_role non modifica un profilo sospeso');
+select pg_temp.expect_count($$select years_experience, services from public.professionals where slug = 'ca-tre'$$, 1, 'service_role legge le colonne nuove anche di un pending');
+select pg_temp.expect_rows($$update public.professionals set services = array['Backend'], years_experience = 10 where slug = 'ca-tre'$$, 1, 'service_role aggiorna le colonne nuove');
+select pg_temp.expect_fail($$update public.professionals set years_experience = 81 where slug = 'ca-tre'$$, 'service_role years_experience 81 (CHECK)');
+select pg_temp.expect_fail($$update public.professionals set services = array(select 'srv' || g from generate_series(1, 21) g) where slug = 'ca-tre'$$, 'service_role 21 servizi (CHECK)');
 reset role;
 
 -- 9) Categorie non scrivibili da non admin --------------------------------------------------

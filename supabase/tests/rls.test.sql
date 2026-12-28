@@ -151,8 +151,10 @@ select set_config('t.trial0', (select trial_started_at::text from public.subscri
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a', 'authenticated');
 select pg_temp.expect_fail($$select public.admin_suspend_professional(id, '') from public.professionals where slug = 'pro-uno'$$, 'sospensione senza motivo');
 select public.admin_suspend_professional(id, 'Segnalazione') from public.professionals where slug = 'pro-uno';
-select public.admin_approve_professional(id) from public.professionals where slug = 'pro-uno';
-select pg_temp.expect_count($$select 1 from public.subscriptions where trial_started_at::text = current_setting('t.trial0')$$, 1, 'prova non riavviata dopo riapprovazione');
+select pg_temp.expect_count($$select 1 from public.admin_list_professionals('suspended') where slug = 'pro-uno'$$, 1, 'sospensione imposta lo stato suspended');
+select pg_temp.expect_fail($$select public.admin_approve_professional(id) from public.professionals where slug = 'pro-uno'$$, 'admin_approve su profilo sospeso');
+select public.admin_reinstate_professional(id) from public.professionals where slug = 'pro-uno';
+select pg_temp.expect_count($$select 1 from public.subscriptions where trial_started_at::text = current_setting('t.trial0')$$, 1, 'prova non riavviata dopo revoca della sospensione');
 select pg_temp.expect_count($$select 1 from public.admin_list_professionals('approved')$$, 1, 'admin_list_professionals');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1', 'authenticated');
 select pg_temp.expect_fail($$select * from public.admin_list_professionals()$$, 'admin_list_professionals da non admin');
